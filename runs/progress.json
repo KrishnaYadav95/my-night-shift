@@ -1,0 +1,36 @@
+{
+  "completed": [
+    "@testing-library/dom",
+    "@testing-library/react",
+    "react",
+    "react-dom"
+  ],
+  "failed": {},
+  "updated": [
+    {
+      "pkg": "@testing-library/dom",
+      "from": "10.4.1",
+      "to": "10.4.2",
+      "branch": "night-watch/update--testing-library-dom-10.4.2"
+    },
+    {
+      "pkg": "@testing-library/react",
+      "from": "16.3.2",
+      "to": "16.3.3",
+      "branch": "night-watch/update--testing-library-react-16.3.3"
+    },
+    {
+      "pkg": "react",
+      "from": "19.2.8",
+      "to": "19.3.1",
+      "branch": "night-watch/update-react-19.3.1"
+    },
+    {
+      "pkg": "react-dom",
+      "from": "19.2.8",
+      "to": "19.3.1",
+      "branch": "night-watch/update-react-dom-19.3.1"
+    }
+  ],
+  "failedList": []
+}

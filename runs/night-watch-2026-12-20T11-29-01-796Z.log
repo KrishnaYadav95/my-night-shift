@@ -1,0 +1,33 @@
+[2026-12-20T11:29:01.799Z] Starting Dependency Night Watch...
+[2026-12-20T11:29:01.813Z] Scanner Agent: Running npm outdated on target repo in ./targets/sniplink...
+[2026-12-20T11:29:05.000Z] Package @testing-library/dom: current=10.4.1, target=10.4.2, type=patch
+[2026-12-20T11:29:05.001Z] Package @testing-library/jest-dom: current=6.9.1, target=6.9.1, type=none
+[2026-12-20T11:29:05.002Z] Skipping none update for @testing-library/jest-dom (only patch and minor updates are allowed).
+[2026-12-20T11:29:05.004Z] Package @testing-library/react: current=16.3.2, target=16.3.3, type=patch
+[2026-12-20T11:29:05.005Z] Package @testing-library/user-event: current=13.5.0, target=13.5.0, type=none
+[2026-12-20T11:29:05.008Z] Skipping none update for @testing-library/user-event (only patch and minor updates are allowed).
+[2026-12-20T11:29:05.009Z] Package react: current=19.2.8, target=19.3.1, type=minor
+[2026-12-20T11:29:05.011Z] Package react-dom: current=19.2.8, target=19.3.1, type=minor
+[2026-12-20T11:29:05.012Z] Package web-vitals: current=2.1.4, target=2.1.4, type=none
+[2026-12-20T11:29:05.013Z] Skipping none update for web-vitals (only patch and minor updates are allowed).
+[2026-12-20T11:29:05.014Z] Scanner Agent found 4 patch/minor update candidates ranked by risk.
+[2026-12-20T11:29:05.016Z] Updater Agent: Starting package update workflow...
+[2026-12-20T11:29:05.181Z] Processing package: @testing-library/dom (10.4.1 -> 10.4.2, type: patch)
+[2026-12-20T11:29:05.343Z] Running npm install --offline for @testing-library/dom@10.4.2...
+[2026-12-20T11:29:08.861Z] Build failed or error occurred while updating @testing-library/dom: Command failed: cmd /c "npm install --offline"
+[2026-12-20T11:29:09.380Z] Reverted @testing-library/dom and recorded failure. Progress saved.
+[2026-12-20T11:29:09.382Z] Processing package: @testing-library/react (16.3.2 -> 16.3.3, type: patch)
+[2026-12-20T11:29:09.537Z] Running npm install --offline for @testing-library/react@16.3.3...
+[2026-12-20T11:29:13.102Z] Build failed or error occurred while updating @testing-library/react: Command failed: cmd /c "npm install --offline"
+[2026-12-20T11:29:13.599Z] Reverted @testing-library/react and recorded failure. Progress saved.
+[2026-12-20T11:29:13.600Z] Processing package: react (19.2.8 -> 19.3.1, type: minor)
+[2026-12-20T11:29:13.769Z] Running npm install --offline for react@19.3.1...
+[2026-12-20T11:29:17.426Z] Build failed or error occurred while updating react: Command failed: cmd /c "npm install --offline"
+[2026-12-20T11:29:17.861Z] Reverted react and recorded failure. Progress saved.
+[2026-12-20T11:29:17.862Z] Processing package: react-dom (19.2.8 -> 19.3.1, type: minor)
+[2026-12-20T11:29:18.001Z] Running npm install --offline for react-dom@19.3.1...
+[2026-12-20T11:29:21.481Z] Build failed or error occurred while updating react-dom: Command failed: cmd /c "npm install --offline"
+[2026-12-20T11:29:21.945Z] Reverted react-dom and recorded failure. Progress saved.
+[2026-12-20T11:29:21.947Z] Generating morning report...
+[2026-12-20T11:29:25.143Z] Morning report written to C:\Users\lenovo\my-night-shift\runs\morning-report.md
+[2026-12-20T11:29:25.144Z] Dependency Night Watch finished execution.

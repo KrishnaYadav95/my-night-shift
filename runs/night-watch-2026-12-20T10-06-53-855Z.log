@@ -1,0 +1,34 @@
+[2026-12-20T10:06:53.857Z] Starting Dependency Night Watch...
+[2026-12-20T10:06:53.859Z] No API key provided; using EchoModelProvider / local mock execution.
+[2026-12-20T10:06:53.864Z] Scanner Agent: Running npm outdated on target repo in ./targets/sniplink...
+[2026-12-20T10:08:07.720Z] Package @testing-library/dom: current=10.4.1, target=10.4.2, type=patch
+[2026-12-20T10:08:07.721Z] Package @testing-library/jest-dom: current=6.9.1, target=6.9.1, type=none
+[2026-12-20T10:08:07.722Z] Skipping none update for @testing-library/jest-dom (only patch and minor updates are allowed).
+[2026-12-20T10:08:07.723Z] Package @testing-library/react: current=16.3.2, target=16.3.3, type=patch
+[2026-12-20T10:08:07.727Z] Package @testing-library/user-event: current=13.5.0, target=13.5.0, type=none
+[2026-12-20T10:08:07.728Z] Skipping none update for @testing-library/user-event (only patch and minor updates are allowed).
+[2026-12-20T10:08:07.729Z] Package react: current=19.2.8, target=19.3.1, type=minor
+[2026-12-20T10:08:07.730Z] Package react-dom: current=19.2.8, target=19.3.1, type=minor
+[2026-12-20T10:08:07.731Z] Package web-vitals: current=2.1.4, target=2.1.4, type=none
+[2026-12-20T10:08:07.731Z] Skipping none update for web-vitals (only patch and minor updates are allowed).
+[2026-12-20T10:08:07.732Z] Scanner Agent found 4 patch/minor update candidates ranked by risk.
+[2026-12-20T10:08:07.733Z] Updater Agent: Starting package update workflow...
+[2026-12-20T10:08:07.909Z] Processing package: @testing-library/dom (10.4.1 -> 10.4.2, type: patch)
+[2026-12-20T10:08:08.066Z] Installing @testing-library/dom@10.4.2...
+[2026-12-20T10:10:32.130Z] Build failed or error occurred while updating @testing-library/dom: Command failed: cmd /c "npm install @testing-library/dom@10.4.2"
+[2026-12-20T10:10:32.614Z] Reverted @testing-library/dom and recorded failure. Progress saved.
+[2026-12-20T10:10:32.615Z] Processing package: @testing-library/react (16.3.2 -> 16.3.3, type: patch)
+[2026-12-20T10:10:32.754Z] Installing @testing-library/react@16.3.3...
+[2026-12-20T10:12:56.831Z] Build failed or error occurred while updating @testing-library/react: Command failed: cmd /c "npm install @testing-library/react@16.3.3"
+[2026-12-20T10:12:57.568Z] Reverted @testing-library/react and recorded failure. Progress saved.
+[2026-12-20T10:12:57.569Z] Processing package: react (19.2.8 -> 19.3.1, type: minor)
+[2026-12-20T10:12:57.835Z] Installing react@19.3.1...
+[2026-12-20T10:16:35.673Z] Build failed or error occurred while updating react: Command failed: cmd /c "npm install react@19.3.1"
+[2026-12-20T10:16:36.439Z] Reverted react and recorded failure. Progress saved.
+[2026-12-20T10:16:36.441Z] Processing package: react-dom (19.2.8 -> 19.3.1, type: minor)
+[2026-12-20T10:16:36.679Z] Installing react-dom@19.3.1...
+[2026-12-20T10:39:09.944Z] Build failed or error occurred while updating react-dom: Command failed: cmd /c "npm install react-dom@19.3.1"
+[2026-12-20T10:39:10.675Z] Reverted react-dom and recorded failure. Progress saved.
+[2026-12-20T10:39:10.719Z] Generating morning report...
+[2026-12-20T10:40:27.340Z] Morning report written to C:\Users\lenovo\my-night-shift\runs\morning-report.md
+[2026-12-20T10:40:27.346Z] Dependency Night Watch finished execution.
