@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { execSync } from 'child_process';
+import { execFileSync } from 'child_process';
 import { OmegaRuntime, ProviderRegistry, createProviderFromModel, runAgent, EchoModelProvider, SkillRegistry, ToolRegistry, type AgentSpec } from '@future-agi/omega-core';
 import agentJson from './omega.agent.json' with { type: "json" };
 import { scaffoldTools } from './tools.js';
@@ -49,6 +49,17 @@ function log(message: string) {
   } catch (e) {
     // ignore
   }
+}
+
+const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+const gitCmd = process.platform === 'win32' ? 'git.exe' : 'git';
+
+function runNpm(args: string[], options: any = {}) {
+  return execFileSync(npmCmd, args, { cwd: TARGET_DIR, ...options });
+}
+
+function runGit(args: string[], options: any = {}) {
+  return execFileSync(gitCmd, args, { cwd: TARGET_DIR, ...options });
 }
 
 async function withRateLimitRetry<T>(fn: () => Promise<T>): Promise<T> {
@@ -133,7 +144,6 @@ const updaterAgentSpec: AgentSpec = {
   skills: []
 };
 
-// Initialize explicit Google Gemini provider using GEMINI_API_KEY or GOOGLE_API_KEY
 const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.OMEGA_MODEL_API_KEY;
 const googleProvider = createProviderFromModel(MODEL_ID, apiKey ? { apiKey } : {});
 const providerRegistry = new ProviderRegistry().register(googleProvider).register(new EchoModelProvider());
@@ -145,9 +155,10 @@ async function runScannerAgent(runtime: OmegaRuntime): Promise<Array<{ pkg: stri
   log('Scanner Agent: Running npm outdated on target repo in ./targets/sniplink...');
   let raw = '';
   try {
-    raw = execSync('cmd /c "npm outdated --json"', { cwd: TARGET_DIR, encoding: 'utf-8' });
+    const out = runNpm(['outdated', '--json'], { encoding: 'utf-8' });
+    raw = typeof out === 'string' ? out : out.toString('utf-8');
   } catch (error: any) {
-    raw = error.stdout || '';
+    raw = error.stdout ? (typeof error.stdout === 'string' ? error.stdout : error.stdout.toString('utf-8')) : '';
   }
 
   let outdated: Record<string, OutdatedEntry> = {};
@@ -223,13 +234,15 @@ async function runUpdaterAgentStep(runtime: OmegaRuntime, candidates: Array<{ pk
 
     try {
       try {
-        execSync('git checkout main || git checkout master', { cwd: TARGET_DIR, stdio: 'ignore' });
+        runGit(['checkout', 'main'], { stdio: 'ignore' });
       } catch (e) {
-        // ignore
+        try {
+          runGit(['checkout', 'master'], { stdio: 'ignore' });
+        } catch (e2) {}
       }
 
       const branchName = `night-watch/update-${nextCandidate.pkg.replace(/[/@]/g, '-')}-${nextCandidate.target}`;
-      execSync(`git checkout -b ${branchName}`, { cwd: TARGET_DIR, stdio: 'inherit' });
+      runGit(['checkout', '-b', branchName], { stdio: 'inherit' });
 
       const pkgJsonPath = path.join(TARGET_DIR, 'package.json');
       const pkgJson = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf-8'));
@@ -241,14 +254,14 @@ async function runUpdaterAgentStep(runtime: OmegaRuntime, candidates: Array<{ pk
       fs.writeFileSync(pkgJsonPath, JSON.stringify(pkgJson, null, 2));
 
       log(`Running npm install for ${nextCandidate.pkg}@${nextCandidate.target}...`);
-      execSync('cmd /c "npm install"', { cwd: TARGET_DIR, stdio: 'inherit' });
+      runNpm(['install'], { stdio: 'inherit' });
 
       log(`Running build for target repo...`);
-      execSync('cmd /c "npm run build"', { cwd: TARGET_DIR, stdio: 'inherit' });
+      runNpm(['run', 'build'], { stdio: 'inherit' });
 
       log(`Build passed for ${nextCandidate.pkg}. Committing changes...`);
-      execSync('git add package.json package-lock.json', { cwd: TARGET_DIR, stdio: 'inherit' });
-      execSync(`git commit -m "chore(deps): update ${nextCandidate.pkg} to ${nextCandidate.target} (${nextCandidate.type})"`, { cwd: TARGET_DIR, stdio: 'inherit' });
+      runGit(['add', 'package.json', 'package-lock.json'], { stdio: 'inherit' });
+      runGit(['commit', '-m', `chore(deps): update ${nextCandidate.pkg} to ${nextCandidate.target} (${nextCandidate.type})`], { stdio: 'inherit' });
 
       state.completed.push(nextCandidate.pkg);
       state.updated.push({ pkg: nextCandidate.pkg, from: nextCandidate.current, to: nextCandidate.target, branch: branchName });
@@ -256,14 +269,26 @@ async function runUpdaterAgentStep(runtime: OmegaRuntime, candidates: Array<{ pk
       saveProgress(state);
       log(`Successfully updated and committed ${nextCandidate.pkg}. Progress saved.`);
 
-      execSync('git checkout main || git checkout master', { cwd: TARGET_DIR, stdio: 'ignore' });
+      try {
+        runGit(['checkout', 'main'], { stdio: 'ignore' });
+      } catch (e) {
+        try {
+          runGit(['checkout', 'master'], { stdio: 'ignore' });
+        } catch (e2) {}
+      }
 
     } catch (err: any) {
       log(`Build failed or error occurred while updating ${nextCandidate.pkg}: ${err.message}`);
       try {
-        execSync('git checkout .', { cwd: TARGET_DIR, stdio: 'inherit' });
-        execSync('git clean -fd', { cwd: TARGET_DIR, stdio: 'inherit' });
-        execSync('git checkout main || git checkout master', { cwd: TARGET_DIR, stdio: 'ignore' });
+        runGit(['checkout', '.'], { stdio: 'inherit' });
+        runGit(['clean', '-fd'], { stdio: 'inherit' });
+        try {
+          runGit(['checkout', 'main'], { stdio: 'ignore' });
+        } catch (e) {
+          try {
+            runGit(['checkout', 'master'], { stdio: 'ignore' });
+          } catch (e2) {}
+        }
       } catch (cleanErr) {
         // ignore
       }
@@ -296,9 +321,10 @@ async function writeMorningReport(runtime: OmegaRuntime, state: ProgressState, c
   
   let raw = '';
   try {
-    raw = execSync('cmd /c "npm outdated --json"', { cwd: TARGET_DIR, encoding: 'utf-8' });
+    const out = runNpm(['outdated', '--json'], { encoding: 'utf-8' });
+    raw = typeof out === 'string' ? out : out.toString('utf-8');
   } catch (e: any) {
-    raw = e.stdout || '';
+    raw = e.stdout ? (typeof e.stdout === 'string' ? e.stdout : e.stdout.toString('utf-8')) : '';
   }
   let outdated: Record<string, OutdatedEntry> = {};
   try {
