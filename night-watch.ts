@@ -51,15 +51,46 @@ function log(message: string) {
   }
 }
 
-const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-const gitCmd = process.platform === 'win32' ? 'git.exe' : 'git';
+function getNpmCliPath(): string {
+  const localNpmCli = path.resolve('node_modules/npm/bin/npm-cli.js');
+  if (fs.existsSync(localNpmCli)) {
+    return localNpmCli;
+  }
+  const globalCandidate = path.join(path.dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js');
+  if (fs.existsSync(globalCandidate)) {
+    return globalCandidate;
+  }
+  const libCandidate = path.join(path.dirname(process.execPath), '../lib/node_modules/npm/bin/npm-cli.js');
+  if (fs.existsSync(libCandidate)) {
+    return libCandidate;
+  }
+  return 'npm';
+}
+
+const npmCli = getNpmCliPath();
+const useNodeForNpm = fs.existsSync(npmCli);
+const gitExecutable = process.platform === 'win32' ? 'git.exe' : 'git';
 
 function runNpm(args: string[], options: any = {}) {
-  return execFileSync(npmCmd, args, { cwd: TARGET_DIR, ...options });
+  try {
+    if (useNodeForNpm) {
+      return execFileSync(process.execPath, [npmCli, ...args], { cwd: TARGET_DIR, ...options });
+    } else {
+      return execFileSync('npm', args, { cwd: TARGET_DIR, ...options });
+    }
+  } catch (err: any) {
+    log(`Error executing npm ${args.join(' ')}: ${err.message || err}`);
+    throw err;
+  }
 }
 
 function runGit(args: string[], options: any = {}) {
-  return execFileSync(gitCmd, args, { cwd: TARGET_DIR, ...options });
+  try {
+    return execFileSync(gitExecutable, args, { cwd: TARGET_DIR, ...options });
+  } catch (err: any) {
+    log(`Error executing git ${args.join(' ')}: ${err.message || err}`);
+    throw err;
+  }
 }
 
 async function withRateLimitRetry<T>(fn: () => Promise<T>): Promise<T> {
@@ -158,7 +189,13 @@ async function runScannerAgent(runtime: OmegaRuntime): Promise<Array<{ pkg: stri
     const out = runNpm(['outdated', '--json'], { encoding: 'utf-8' });
     raw = typeof out === 'string' ? out : out.toString('utf-8');
   } catch (error: any) {
+    // npm outdated exits with 1 when packages are outdated, but stdout holds the JSON.
     raw = error.stdout ? (typeof error.stdout === 'string' ? error.stdout : error.stdout.toString('utf-8')) : '';
+    if (!raw.trim()) {
+      const realErr = error.message || error;
+      log(`Scanner Agent: npm outdated failed to execute or produced no output. Real error: ${realErr}`);
+      throw new Error(`npm outdated failed to run: ${realErr}`);
+    }
   }
 
   let outdated: Record<string, OutdatedEntry> = {};
@@ -166,8 +203,9 @@ async function runScannerAgent(runtime: OmegaRuntime): Promise<Array<{ pkg: stri
     if (raw.trim()) {
       outdated = JSON.parse(raw);
     }
-  } catch (e) {
-    log(`Scanner Agent: Failed to parse npm outdated JSON output: ${raw}`);
+  } catch (e: any) {
+    log(`Scanner Agent: Failed to parse npm outdated JSON output: ${raw}. Error: ${e.message}`);
+    throw new Error(`Failed to parse npm outdated JSON: ${e.message}`);
   }
 
   const candidates: Array<{ pkg: string; current: string; target: string; type: 'patch' | 'minor'; risk: number; assessment: string }> = [];
