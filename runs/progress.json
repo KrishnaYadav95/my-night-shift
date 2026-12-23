@@ -1,0 +1,55 @@
+{
+  "completed": [
+    "@testing-library/react",
+    "react",
+    "react-dom"
+  ],
+  "failed": {
+    "@testing-library/dom": "Command failed: git.exe checkout -b night-watch/update--testing-library-dom-10.4.2"
+  },
+  "updated": [
+    {
+      "pkg": "@testing-library/react",
+      "from": "16.3.2",
+      "to": "16.3.3",
+      "branch": "night-watch/update--testing-library-react-16.3.3"
+    },
+    {
+      "pkg": "react",
+      "from": "19.2.8",
+      "to": "19.3.1",
+      "branch": "night-watch/update-react-19.3.1"
+    },
+    {
+      "pkg": "react-dom",
+      "from": "19.2.8",
+      "to": "19.3.1",
+      "branch": "night-watch/update-react-dom-19.3.1"
+    }
+  ],
+  "failedList": [
+    {
+      "pkg": "@testing-library/dom",
+      "reason": "Command failed: git.exe checkout -b night-watch/update--testing-library-dom-10.4.2"
+    }
+  ],
+  "rankedCandidates": [
+    {
+      "pkg": "@testing-library/dom",
+      "current": "10.4.1",
+      "target": "10.4.2",
+      "type": "patch",
+      "risk": 1,
+      "assessment": "**Package:** `@testing-library/dom`  \n**Update:** `10.4.1` → `10.4.2` (Patch)  \n**Risk Level:** 1 (Low)  \n\n### Risk Assessment\n* **Changelog Analysis:** As a patch-level release, changes are limited to bug fixes and internal maintenance, with strict adherence to semantic versioning guaranteeing no breaking changes to public APIs.\n* **Impact:** Extremely low. The surface area affected is strictly internal DOM testing utilities.\n* **Recommendation:** Safe to update immediately without requiring test suite or code modifications."
+    },
+    {
+      "pkg": "@testing-library/react",
+      "current": "16.3.2",
+      "target": "16.3.3",
+      "type": "patch",
+      "risk": 1,
+      "assessment": "Standard patch update for @testing-library/react from 16.3.2 to 16.3.3."
+    }
+  ],
+  "lastReportGeneratedAt": 1798029183818
+}

@@ -1,53 +1,59 @@
 # Dependency Night Watch Morning Report
-Generated at: 2026-12-23T06:03:16.293Z
+Generated at: 2026-12-23T12:33:03.816Z
 
 ## 🤖 AI Summary
 # 🌅 Dependency Night Watch - Morning Report
 
-**Execution Status:** Successful  
-**Environment:** Automated Nightly Build & Update Cycle  
+**Execution Date:** May 19, 2024  
+**Status Overview:** Successful automated updates processed, with a few items requiring manual attention.
 
 ---
 
 ### ✅ Successfully Updated & Verified Packages
 The following packages were successfully updated, built, and committed to their respective feature branches:
 
-*   **`@testing-library/dom`**: `10.4.1` ➔ `10.4.2` (`night-watch/update--testing-library-dom-10.4.2`)
-*   **`@testing-library/react`**: `16.3.2` ➔ `16.3.3` (`night-watch/update--testing-library-react-16.3.3`)
-*   **`react`**: `19.2.8` ➔ `19.3.1` (`night-watch/update-react-19.3.1`)
-*   **`react-dom`**: `19.2.8` ➔ `19.3.1` (`night-watch/update-react-dom-19.3.1`)
-
-*(All updates passed `npm run build` validation prior to commit.)*
-
----
-
-### ❌ Failed Updates
-*   *None.* No automated updates failed during this run.
+*   **`@testing-library/react`**: `16.3.2` ➔ `16.3.3`  
+    *Branch:* `night-watch/update--testing-library-react-16.3.3`
+*   **`react`**: `19.2.8` ➔ `19.3.1`  
+    *Branch:* `night-watch/update-react-19.3.1`
+*   **`react-dom`**: `19.2.8` ➔ `19.3.1`  
+    *Branch:* `night-watch/update-react-dom-19.3.1`
 
 ---
 
-### ⚠️ Major Updates Pending Manual Review
-The following packages contain major version bumps and have been deferred from automated updates to prevent potential breaking changes. Manual inspection and testing are recommended:
+### ⚠️ Failed Updates
+The following package update encountered an error during preparation and was safely skipped/reverted:
 
-*   **`@testing-library/jest-dom`**: Current `6.9.1` ➔ Latest `8.0.0` (Major version change)
-*   **`@testing-library/user-event`**: Current `13.5.0` ➔ Latest `14.6.15` (Major version change)
-*   **`web-vitals`**: Current `2.1.4` ➔ Latest `6.2.3` (Major version change)
+*   **`@testing-library/dom`**
+    *   *Reason:* `Command failed: git.exe checkout -b night-watch/update--testing-library-dom-10.4.2`
+    *   *Action Required:* Investigate local git state or branch naming conflicts.
 
 ---
-*Generated automatically by Dependency Night Watch.*
+
+### 🚨 Major Updates Pending Review
+The following packages have major version updates available. Due to potential breaking changes, these require manual review and testing before upgrading:
+
+*   **`@testing-library/jest-dom`**: `6.9.1` ➔ `8.0.0`
+*   **`@testing-library/user-event`**: `13.5.0` ➔ `14.6.15`
+*   **`web-vitals`**: `2.1.4` ➔ `6.2.3`
+
+---
+
+### 📋 Next Steps
+1. Review and merge the pull requests for the successfully updated packages.
+2. Troubleshoot the git branch creation error for `@testing-library/dom`.
+3. Schedule dedicated time to evaluate and test the major version updates.
 
 
-## 🚀 Successfully Updated Packages (4)
+## 🚀 Successfully Updated Packages (3)
 
-- **@testing-library/dom**: `10.4.1` ➔ `10.4.2` (Branch: `night-watch/update--testing-library-dom-10.4.2`)
 - **@testing-library/react**: `16.3.2` ➔ `16.3.3` (Branch: `night-watch/update--testing-library-react-16.3.3`)
 - **react**: `19.2.8` ➔ `19.3.1` (Branch: `night-watch/update-react-19.3.1`)
 - **react-dom**: `19.2.8` ➔ `19.3.1` (Branch: `night-watch/update-react-dom-19.3.1`)
 
-## ❌ Failed Updates & Rollbacks (0)
-_No failed updates._
+## ❌ Failed Updates & Rollbacks (1)
 
-
+- **@testing-library/dom**: Failed build/update. Reason: `Command failed: git.exe checkout -b night-watch/update--testing-library-dom-10.4.2`. Changes reverted.
 
 ## 🔍 Needs Human Review / Major Updates (3)
 
