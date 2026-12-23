@@ -1,0 +1,34 @@
+[2026-12-22T18:47:43.100Z] Starting Dependency Night Watch (Real Omega Agents, Handoff, Loop Scheduling)...
+[2026-12-22T18:47:43.107Z] Running initial scan and update cycle...
+[2026-12-22T18:47:43.109Z] Scanner Agent: Running npm outdated on target repo in ./targets/sniplink...
+[2026-12-22T18:47:46.502Z] Package @testing-library/dom: current=10.4.1, target=10.4.2, type=patch
+[2026-12-22T18:47:46.547Z] Warning: Gemini risk assessment call failed for @testing-library/dom, using default description. Error: Agent contract blocked:
+$.model: No provider is registered for model 'gemini-3.5-flash-lite'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent, or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given.
+[2026-12-22T18:47:46.559Z] Package @testing-library/jest-dom: current=6.9.1, target=6.9.1, type=none
+[2026-12-22T18:47:46.561Z] Skipping none update for @testing-library/jest-dom (only patch and minor updates are allowed).
+[2026-12-22T18:47:46.562Z] Package @testing-library/react: current=16.3.2, target=16.3.3, type=patch
+[2026-12-22T18:47:46.565Z] Warning: Gemini risk assessment call failed for @testing-library/react, using default description. Error: Agent contract blocked:
+$.model: No provider is registered for model 'gemini-3.5-flash-lite'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent, or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given.
+[2026-12-22T18:47:46.567Z] Package @testing-library/user-event: current=13.5.0, target=13.5.0, type=none
+[2026-12-22T18:47:46.568Z] Skipping none update for @testing-library/user-event (only patch and minor updates are allowed).
+[2026-12-22T18:47:46.570Z] Package web-vitals: current=2.1.4, target=2.1.4, type=none
+[2026-12-22T18:47:46.571Z] Skipping none update for web-vitals (only patch and minor updates are allowed).
+[2026-12-22T18:47:46.572Z] Scanner Agent found 2 patch/minor update candidates ranked by risk.
+[2026-12-22T18:47:46.573Z] Scanner Agent: Handing off ranked update list to Updater Agent...
+[2026-12-22T18:47:46.576Z] Warning during Omega handoff: Agent contract blocked:
+$.model: No provider is registered for model 'gemini-3.5-flash-lite'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent, or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given.
+[2026-12-22T18:47:46.577Z] Updater Agent: Evaluating next package update step...
+[2026-12-22T18:47:46.580Z] Updater Agent: No pending package updates remaining.
+[2026-12-22T18:47:46.582Z] Updater Agent: Generating morning report with Gemini...
+[2026-12-22T18:47:49.659Z] Warning: Gemini morning report generation failed, using standard markdown layout. Error: Agent contract blocked:
+$.model: No provider is registered for model 'gemini-3.5-flash-lite'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent, or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given.
+[2026-12-22T18:47:49.662Z] Morning report written to C:\Users\lenovo\my-night-shift\runs\morning-report.md
+[2026-12-22T18:47:49.666Z] Setting up scheduled loops: Package processing every 25m, Rescan every 1h...
+[2026-12-22T18:47:49.670Z] Dependency Night Watch daemon is running continuously. Press Ctrl+C to stop.
+[2026-12-22T19:12:49.687Z] Scheduled Loop: Running package update step (every 25m)...
+[2026-12-22T19:12:49.692Z] Updater Agent: Evaluating next package update step...
+[2026-12-22T19:12:49.698Z] Updater Agent: No pending package updates remaining.
+[2026-12-22T19:12:49.699Z] Updater Agent: Generating morning report with Gemini...
+[2026-12-22T19:12:54.976Z] Warning: Gemini morning report generation failed, using standard markdown layout. Error: Agent contract blocked:
+$.model: No provider is registered for model 'gemini-3.5-flash-lite'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent, or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given.
+[2026-12-22T19:12:54.978Z] Morning report written to C:\Users\lenovo\my-night-shift\runs\morning-report.md

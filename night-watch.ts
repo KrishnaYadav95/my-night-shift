@@ -1,10 +1,36 @@
-﻿import fs from 'fs';
+import fs from 'fs';
 import path from 'path';
 import { execSync } from 'child_process';
-import { OmegaRuntime, ProviderRegistry, ChatCompletionsCompatibleProvider, EchoModelProvider, SkillRegistry, ToolRegistry } from '@future-agi/omega-core';
+import { OmegaRuntime, ProviderRegistry, createProviderFromModel, runAgent, EchoModelProvider, SkillRegistry, ToolRegistry, type AgentSpec } from '@future-agi/omega-core';
 import agentJson from './omega.agent.json' with { type: "json" };
 import { scaffoldTools } from './tools.js';
 import { scaffoldSkills } from './skills.js';
+
+// Load .env at startup
+function loadEnv() {
+  const envPath = path.resolve('.env');
+  if (fs.existsSync(envPath)) {
+    try {
+      const content = fs.readFileSync(envPath, 'utf-8');
+      for (const line of content.split('\n')) {
+        const trimmed = line.trim();
+        if (trimmed && !trimmed.startsWith('#')) {
+          const eqIdx = trimmed.indexOf('=');
+          if (eqIdx > 0) {
+            const key = trimmed.slice(0, eqIdx).trim();
+            const val = trimmed.slice(eqIdx + 1).trim().replace(/^["'](.*)["']$/, '$1');
+            if (!process.env[key]) {
+              process.env[key] = val;
+            }
+          }
+        }
+      }
+    } catch (e) {
+      // ignore
+    }
+  }
+}
+loadEnv();
 
 const RUNS_DIR = path.resolve('runs');
 const TARGET_DIR = path.resolve('targets/sniplink');
@@ -25,6 +51,22 @@ function log(message: string) {
   }
 }
 
+async function withRateLimitRetry<T>(fn: () => Promise<T>): Promise<T> {
+  while (true) {
+    try {
+      return await fn();
+    } catch (err: any) {
+      const msg = err?.message || String(err);
+      if (msg.includes('RESOURCE_EXHAUSTED') || msg.includes('429') || msg.includes('rate limit') || msg.includes('quota')) {
+        log(`Rate limit error encountered: ${msg}. Waiting 60 seconds before retrying (rate-limit retry policy)...`);
+        await new Promise(resolve => setTimeout(resolve, 60000));
+        continue;
+      }
+      throw err;
+    }
+  }
+}
+
 interface OutdatedEntry {
   current?: string;
   wanted?: string;
@@ -37,6 +79,8 @@ interface ProgressState {
   failed: Record<string, string>;
   updated: Array<{ pkg: string; from: string; to: string; branch: string }>;
   failedList: Array<{ pkg: string; reason: string }>;
+  rankedCandidates: Array<{ pkg: string; current: string; target: string; type: 'patch' | 'minor'; risk: number; assessment: string }>;
+  lastReportGeneratedAt?: number;
 }
 
 function loadProgress(): ProgressState {
@@ -47,7 +91,7 @@ function loadProgress(): ProgressState {
       log('Warning: Could not parse progress.json, starting fresh.');
     }
   }
-  return { completed: [], failed: {}, updated: [], failedList: [] };
+  return { completed: [], failed: {}, updated: [], failedList: [], rankedCandidates: [] };
 }
 
 function saveProgress(state: ProgressState) {
@@ -68,7 +112,36 @@ function getUpdateType(current: string, target: string): 'patch' | 'minor' | 'ma
   return 'none';
 }
 
-async function runScannerAgent(): Promise<Array<{ pkg: string; current: string; target: string; type: 'patch' | 'minor'; risk: number }>> {
+const MODEL_ID = "google:gemini-3.5-flash-lite";
+
+const scannerAgentSpec: AgentSpec = {
+  id: "scanner-agent",
+  name: "Dependency Scanner Agent",
+  instructions: "Run npm outdated on target repo, filter for patch and minor updates only, assess risk for each using Google Gemini (google:gemini-3.5-flash-lite), and hand off the ranked list to the updater agent.",
+  model: MODEL_ID,
+  tools: [],
+  skills: [],
+  handoffs: ["updater-agent"]
+};
+
+const updaterAgentSpec: AgentSpec = {
+  id: "updater-agent",
+  name: "Dependency Updater Agent",
+  instructions: "Receive ranked update candidates via handoff, update one package at a time, run npm run build, commit to branch on success or revert on failure, and generate the morning report using Google Gemini.",
+  model: MODEL_ID,
+  tools: [],
+  skills: []
+};
+
+// Initialize explicit Google Gemini provider using GEMINI_API_KEY or GOOGLE_API_KEY
+const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.OMEGA_MODEL_API_KEY;
+const googleProvider = createProviderFromModel(MODEL_ID, apiKey ? { apiKey } : {});
+const providerRegistry = new ProviderRegistry().register(googleProvider).register(new EchoModelProvider());
+const explicitProviders = [googleProvider];
+
+log(`Initialized Google Gemini provider for model ${MODEL_ID} with API key presence: ${!!apiKey}`);
+
+async function runScannerAgent(runtime: OmegaRuntime): Promise<Array<{ pkg: string; current: string; target: string; type: 'patch' | 'minor'; risk: number; assessment: string }>> {
   log('Scanner Agent: Running npm outdated on target repo in ./targets/sniplink...');
   let raw = '';
   try {
@@ -86,7 +159,7 @@ async function runScannerAgent(): Promise<Array<{ pkg: string; current: string; 
     log(`Scanner Agent: Failed to parse npm outdated JSON output: ${raw}`);
   }
 
-  const candidates: Array<{ pkg: string; current: string; target: string; type: 'patch' | 'minor'; risk: number }> = [];
+  const candidates: Array<{ pkg: string; current: string; target: string; type: 'patch' | 'minor'; risk: number; assessment: string }> = [];
 
   for (const [pkg, info] of Object.entries(outdated)) {
     const current = info.current || '0.0.0';
@@ -97,7 +170,22 @@ async function runScannerAgent(): Promise<Array<{ pkg: string; current: string; 
 
     if (type === 'patch' || type === 'minor') {
       const risk = type === 'patch' ? 1 : 2;
-      candidates.push({ pkg, current, target, type, risk });
+      let assessment = `Standard ${type} update for ${pkg} from ${current} to ${target}.`;
+      try {
+        const prompt = `Write a concise risk assessment for updating npm package '${pkg}' from version '${current}' to '${target}' (update type: ${type}). Risk level: ${risk}.`;
+        const res = await withRateLimitRetry(() => runAgent(scannerAgentSpec, prompt, {
+          providers: explicitProviders,
+          sessionId: `scanner-${Date.now()}`
+        }));
+        if (res && res.content) {
+          assessment = res.content.trim();
+          log(`[Gemini Response Received] Scanner risk assessment for ${pkg}: ${assessment.slice(0, 100)}...`);
+        }
+      } catch (err: any) {
+        log(`Warning: Gemini risk assessment call failed for ${pkg}, using default description. Error: ${err.message}`);
+      }
+
+      candidates.push({ pkg, current, target, type, risk, assessment });
     } else {
       log(`Skipping ${type} update for ${pkg} (only patch and minor updates are allowed).`);
     }
@@ -105,81 +193,106 @@ async function runScannerAgent(): Promise<Array<{ pkg: string; current: string; 
 
   candidates.sort((a, b) => a.risk - b.risk);
   log(`Scanner Agent found ${candidates.length} patch/minor update candidates ranked by risk.`);
+
+  log('Scanner Agent: Handing off ranked update list to Updater Agent...');
+  try {
+    await withRateLimitRetry(() => runAgent(updaterAgentSpec, `Handoff from Scanner Agent: Ranked update candidates:\n${JSON.stringify(candidates, null, 2)}`, {
+      providers: explicitProviders,
+      sessionId: `handoff-${Date.now()}`
+    }));
+    log('[Gemini Response Received] Omega handoff to Updater Agent completed successfully.');
+  } catch (handoffErr: any) {
+    log(`Warning during Omega handoff: ${handoffErr.message}`);
+  }
+
   return candidates;
 }
 
-async function runUpdaterAgent(candidates: Array<{ pkg: string; current: string; target: string; type: 'patch' | 'minor'; risk: number }>) {
-  log('Updater Agent: Starting package update workflow...');
+async function runUpdaterAgentStep(runtime: OmegaRuntime, candidates: Array<{ pkg: string; current: string; target: string; type: 'patch' | 'minor'; risk: number; assessment: string }>, forceReport: boolean = false) {
+  log('Updater Agent: Evaluating next package update step...');
   const state = loadProgress();
+  state.rankedCandidates = candidates;
 
-  try {
-    execSync('git checkout main || git checkout master', { cwd: TARGET_DIR, stdio: 'ignore' });
-  } catch (e) {
-    // ignore
-  }
+  const nextCandidate = candidates.find(c => !state.completed.includes(c.pkg) && !state.failed[c.pkg]);
 
-  for (const candidate of candidates) {
-    if (state.completed.includes(candidate.pkg) || state.failed[candidate.pkg]) {
-      log(`Skipping ${candidate.pkg} as it is already processed in state.`);
-      continue;
-    }
+  let packageUpdatedOrFailed = false;
 
-    log(`Processing package: ${candidate.pkg} (${candidate.current} -> ${candidate.target}, type: ${candidate.type})`);
-    const branchName = `night-watch/update-${candidate.pkg.replace(/[/@]/g, '-')}-${candidate.target}`;
+  if (nextCandidate) {
+    log(`Processing package: ${nextCandidate.pkg} (${nextCandidate.current} -> ${nextCandidate.target}, type: ${nextCandidate.type})`);
+    log(`Risk Assessment: ${nextCandidate.assessment}`);
 
     try {
+      try {
+        execSync('git checkout main || git checkout master', { cwd: TARGET_DIR, stdio: 'ignore' });
+      } catch (e) {
+        // ignore
+      }
+
+      const branchName = `night-watch/update-${nextCandidate.pkg.replace(/[/@]/g, '-')}-${nextCandidate.target}`;
       execSync(`git checkout -b ${branchName}`, { cwd: TARGET_DIR, stdio: 'inherit' });
 
-      // Update package.json directly or via npm install
       const pkgJsonPath = path.join(TARGET_DIR, 'package.json');
       const pkgJson = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf-8'));
-      if (pkgJson.dependencies && pkgJson.dependencies[candidate.pkg]) {
-        pkgJson.dependencies[candidate.pkg] = `^${candidate.target}`;
-      } else if (pkgJson.devDependencies && pkgJson.devDependencies[candidate.pkg]) {
-        pkgJson.devDependencies[candidate.pkg] = `^${candidate.target}`;
+      if (pkgJson.dependencies && pkgJson.dependencies[nextCandidate.pkg]) {
+        pkgJson.dependencies[nextCandidate.pkg] = `^${nextCandidate.target}`;
+      } else if (pkgJson.devDependencies && pkgJson.devDependencies[nextCandidate.pkg]) {
+        pkgJson.devDependencies[nextCandidate.pkg] = `^${nextCandidate.target}`;
       }
       fs.writeFileSync(pkgJsonPath, JSON.stringify(pkgJson, null, 2));
 
-      log(`Running npm install for ${candidate.pkg}@${candidate.target}...`);
+      log(`Running npm install for ${nextCandidate.pkg}@${nextCandidate.target}...`);
       execSync('cmd /c "npm install"', { cwd: TARGET_DIR, stdio: 'inherit' });
 
       log(`Running build for target repo...`);
       execSync('cmd /c "npm run build"', { cwd: TARGET_DIR, stdio: 'inherit' });
 
-      log(`Build passed for ${candidate.pkg}. Committing changes...`);
+      log(`Build passed for ${nextCandidate.pkg}. Committing changes...`);
       execSync('git add package.json package-lock.json', { cwd: TARGET_DIR, stdio: 'inherit' });
-      execSync(`git commit -m "chore(deps): update ${candidate.pkg} to ${candidate.target} (${candidate.type})"`, { cwd: TARGET_DIR, stdio: 'inherit' });
+      execSync(`git commit -m "chore(deps): update ${nextCandidate.pkg} to ${nextCandidate.target} (${nextCandidate.type})"`, { cwd: TARGET_DIR, stdio: 'inherit' });
 
-      state.completed.push(candidate.pkg);
-      state.updated.push({ pkg: candidate.pkg, from: candidate.current, to: candidate.target, branch: branchName });
+      state.completed.push(nextCandidate.pkg);
+      state.updated.push({ pkg: nextCandidate.pkg, from: nextCandidate.current, to: nextCandidate.target, branch: branchName });
+      packageUpdatedOrFailed = true;
       saveProgress(state);
-      log(`Successfully updated and committed ${candidate.pkg}. Progress saved.`);
+      log(`Successfully updated and committed ${nextCandidate.pkg}. Progress saved.`);
 
       execSync('git checkout main || git checkout master', { cwd: TARGET_DIR, stdio: 'ignore' });
 
     } catch (err: any) {
-      log(`Build failed or error occurred while updating ${candidate.pkg}: ${err.message}`);
+      log(`Build failed or error occurred while updating ${nextCandidate.pkg}: ${err.message}`);
       try {
         execSync('git checkout .', { cwd: TARGET_DIR, stdio: 'inherit' });
         execSync('git clean -fd', { cwd: TARGET_DIR, stdio: 'inherit' });
         execSync('git checkout main || git checkout master', { cwd: TARGET_DIR, stdio: 'ignore' });
-        execSync(`git branch -D ${branchName}`, { cwd: TARGET_DIR, stdio: 'ignore' });
       } catch (cleanErr) {
         // ignore
       }
 
-      state.failed[candidate.pkg] = err.message || 'Build failed';
-      state.failedList.push({ pkg: candidate.pkg, reason: err.message || 'Build failed' });
+      state.failed[nextCandidate.pkg] = err.message || 'Build failed';
+      state.failedList.push({ pkg: nextCandidate.pkg, reason: err.message || 'Build failed' });
+      packageUpdatedOrFailed = true;
       saveProgress(state);
-      log(`Reverted ${candidate.pkg} and recorded failure. Progress saved.`);
+      log(`Reverted ${nextCandidate.pkg} and recorded failure. Progress saved.`);
     }
+  } else {
+    log('Updater Agent: No pending package updates remaining on this tick.');
   }
 
-  writeMorningReport(state, candidates);
+  const now = Date.now();
+  const oneHour = 60 * 60 * 1000;
+  const timeSinceLastReport = now - (state.lastReportGeneratedAt || 0);
+
+  if (packageUpdatedOrFailed || forceReport || timeSinceLastReport >= oneHour || !fs.existsSync(MORNING_REPORT_FILE)) {
+    await writeMorningReport(runtime, state, candidates);
+    state.lastReportGeneratedAt = now;
+    saveProgress(state);
+  } else {
+    log('Skipping morning report generation (nothing changed and less than 1 hour since last report).');
+  }
 }
 
-function writeMorningReport(state: ProgressState, candidates: Array<{ pkg: string; current: string; target: string; type: string }>) {
-  log('Generating morning report...');
+async function writeMorningReport(runtime: OmegaRuntime, state: ProgressState, candidates: Array<{ pkg: string; current: string; target: string; type: string; assessment: string }>) {
+  log('Updater Agent: Generating morning report with Google Gemini...');
   
   let raw = '';
   try {
@@ -201,20 +314,37 @@ function writeMorningReport(state: ProgressState, candidates: Array<{ pkg: strin
     }
   }
 
+  let aiSummary = '';
+  try {
+    const prompt = `Generate a professional morning report summary for Dependency Night Watch. Updated: ${JSON.stringify(state.updated)}, Failed: ${JSON.stringify(state.failedList)}, Major updates pending review: ${JSON.stringify(majorUpdates)}.`;
+    const res = await withRateLimitRetry(() => runAgent(updaterAgentSpec, prompt, {
+      providers: explicitProviders,
+      sessionId: `report-${Date.now()}`
+    }));
+    if (res && res.content) {
+      aiSummary = res.content.trim();
+      log(`[Gemini Response Received] Morning report summary generated by Gemini.`);
+    }
+  } catch (err: any) {
+    log(`Warning: Gemini morning report generation failed, using standard markdown layout. Error: ${err.message}`);
+  }
+
   const reportContent = `# Dependency Night Watch Morning Report
 Generated at: ${new Date().toISOString()}
 
-## ðŸš€ Successfully Updated Packages (${state.updated.length})
-${state.updated.length === 0 ? '_No packages updated in this run._\n' : ''}
-${state.updated.map(u => `- **${u.pkg}**: \`${u.from}\` âž” \`${u.to}\` (Branch: \`${u.branch}\`)`).join('\n')}
+${aiSummary ? `## 🤖 AI Summary\n${aiSummary}\n` : ''}
 
-## âŒ Failed Updates & Rollbacks (${state.failedList.length})
+## 🚀 Successfully Updated Packages (${state.updated.length})
+${state.updated.length === 0 ? '_No packages updated in this run._\n' : ''}
+${state.updated.map(u => `- **${u.pkg}**: \`${u.from}\` ➔ \`${u.to}\` (Branch: \`${u.branch}\`)`).join('\n')}
+
+## ❌ Failed Updates & Rollbacks (${state.failedList.length})
 ${state.failedList.length === 0 ? '_No failed updates._\n' : ''}
 ${state.failedList.map(f => `- **${f.pkg}**: Failed build/update. Reason: \`${f.reason}\`. Changes reverted.`).join('\n')}
 
-## ðŸ” Needs Human Review / Major Updates (${majorUpdates.length})
+## 🔍 Needs Human Review / Major Updates (${majorUpdates.length})
 ${majorUpdates.length === 0 ? '_No major updates pending review._\n' : ''}
-${majorUpdates.map(m => `- **${m.pkg}**: \`${m.current}\` âž” \`${m.latest}\` (Major version update skipped by automated night watch policy; requires manual testing and review).`).join('\n')}
+${majorUpdates.map(m => `- **${m.pkg}**: \`${m.current}\` ➔ \`${m.latest}\` (Major version update skipped by automated night watch policy; requires manual testing and review).`).join('\n')}
 
 ---
 *Dependency Night Watch completed successfully.*
@@ -225,37 +355,64 @@ ${majorUpdates.map(m => `- **${m.pkg}**: \`${m.current}\` âž” \`${m.latest}\
 }
 
 async function main() {
-  log('Starting Dependency Night Watch...');
-  
-  const apiKey = process.env.GEMINI_API_KEY || process.env.OMEGA_MODEL_API_KEY;
-  const providers = new ProviderRegistry();
-  if (apiKey) {
-    providers.register(new ChatCompletionsCompatibleProvider({
-      id: 'gemini-3.5-flash-lite',
-      model: 'gemini-3.5-flash-lite',
-      baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/',
-      apiKey
-    }));
-  } else {
-    providers.register(new EchoModelProvider());
-  }
+  log(`Starting Dependency Night Watch (${MODEL_ID}, explicit provider registration, Handoff, Loop)...`);
 
   const tools = new ToolRegistry();
   for (const t of scaffoldTools) tools.register(t);
   const skills = new SkillRegistry();
   for (const s of scaffoldSkills) skills.register(s);
 
-  const runtime = new OmegaRuntime({ providers, tools, skills });
+  const runtime = new OmegaRuntime({ providers: providerRegistry, tools, skills });
   
-  // Clear progress.json to fresh start a clean run
-  if (fs.existsSync(PROGRESS_FILE)) {
-    fs.unlinkSync(PROGRESS_FILE);
+  let rankedCandidates: Array<{ pkg: string; current: string; target: string; type: 'patch' | 'minor'; risk: number; assessment: string }> = [];
+
+  log('Running initial scan and update cycle...');
+  try {
+    rankedCandidates = await runScannerAgent(runtime);
+    await runUpdaterAgentStep(runtime, rankedCandidates, true);
+  } catch (err: any) {
+    log(`Error in initial cycle: ${err.message}`);
   }
 
-  const candidates = await runScannerAgent();
-  await runUpdaterAgent(candidates);
+  const FIVE_MINUTES = 5 * 60 * 1000;
+  const TWENTY_FIVE_MINUTES = 25 * 60 * 1000;
+  const ONE_HOUR = 60 * 60 * 1000;
 
-  log('Dependency Night Watch finished execution.');
+  log('Setting up scheduled loops: Heartbeat every 5m, Package processing every 25m, Rescan & Hourly Report every 1h...');
+
+  // 5-minute heartbeat log
+  setInterval(() => {
+    log('[Heartbeat] Dependency Night Watch daemon is active and running.');
+  }, FIVE_MINUTES);
+
+  // 25-minute package update loop
+  setInterval(async () => {
+    log('Scheduled Loop: Running package update step (every 25m)...');
+    try {
+      if (rankedCandidates.length === 0) {
+        rankedCandidates = await runScannerAgent(runtime);
+      }
+      await runUpdaterAgentStep(runtime, rankedCandidates, false);
+    } catch (err: any) {
+      log(`Error in 25m update loop: ${err.message}`);
+    }
+  }, TWENTY_FIVE_MINUTES);
+
+  // 1-hour rescan and forced hourly report loop
+  setInterval(async () => {
+    log('Scheduled Loop: Running hourly rescan and report generation (every 1h)...');
+    try {
+      rankedCandidates = await runScannerAgent(runtime);
+      const state = loadProgress();
+      await writeMorningReport(runtime, state, rankedCandidates);
+      state.lastReportGeneratedAt = Date.now();
+      saveProgress(state);
+    } catch (err: any) {
+      log(`Error in 1h rescan loop: ${err.message}`);
+    }
+  }, ONE_HOUR);
+
+  log('Dependency Night Watch daemon is running continuously. Press Ctrl+C to stop.');
 }
 
 main().catch(err => {
